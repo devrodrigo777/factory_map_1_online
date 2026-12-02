@@ -995,7 +995,18 @@ router.post('/import', xlsx.single('file'), wrap(async (req, res) => {
   res.status(out.needs_resolution ? 200 : 201).json(out);
 }));
 
-router.get('/imports', (_req, res) => res.json(db.prepare('SELECT * FROM imports ORDER BY id DESC LIMIT 50').all()));
+router.get('/imports', (req, res) => {
+  if (req.query.limit === undefined && req.query.offset === undefined) {
+    return res.json(db.prepare('SELECT * FROM imports ORDER BY id DESC LIMIT 50').all());
+  }
+  const requestedLimit = Number(req.query.limit);
+  const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 10;
+  const requestedOffset = Number(req.query.offset);
+  const offset = Number.isInteger(requestedOffset) ? Math.max(requestedOffset, 0) : 0;
+  const total = db.prepare('SELECT COUNT(*) AS total FROM imports').get().total;
+  const items = db.prepare('SELECT * FROM imports ORDER BY id DESC LIMIT ? OFFSET ?').all(limit, offset);
+  res.json({ items, total });
+});
 router.delete('/imports/:id', (req, res) => {
   const id = Number(req.params.id);
   db.transaction(() => {
