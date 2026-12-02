@@ -179,7 +179,11 @@ export const api = {
   },
   getDedupConfig: () => request('/api/import/dedup-config'),
   saveDedupConfig: (cfg) => request('/api/import/dedup-config', json('PUT', cfg)),
-  listImports: () => request('/api/imports'),
+  listImports: (limit, offset = 0) => {
+    if (limit == null) return request('/api/imports');
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return request(`/api/imports?${params}`);
+  },
   deleteImport: (id) => request(`/api/imports/${id}`, { method: 'DELETE' }),
 
   // traduções e idiomas

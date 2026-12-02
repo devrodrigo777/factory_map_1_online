@@ -59,13 +59,70 @@ export default function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
   const [profiles, setProfiles] = useState([]);
   const [profileId, setProfileId] = useState('');
   const [profileName, setProfileName] = useState('');
   const [info, setInfo] = useState(null);
   const [dragOver, setDragOver] = useState(false);
+  const historySentinelRef = useRef(null);
+  const historyOffsetRef = useRef(0);
+  const historyHasMoreRef = useRef(false);
+  const historyLoadingRef = useRef(false);
+  const historyRequestRef = useRef(0);
 
-  const loadHistory = useCallback(() => api.listImports().then(setHistory).catch(() => {}), []);
+  const loadHistory = useCallback(async () => {
+    const requestId = ++historyRequestRef.current;
+    historyLoadingRef.current = true;
+    historyHasMoreRef.current = false;
+    setHistoryLoading(true);
+    setHistoryHasMore(false);
+    setHistoryError('');
+    try {
+      const page = await api.listImports(10, 0);
+      if (requestId !== historyRequestRef.current) return;
+      setHistory(page.items);
+      historyOffsetRef.current = page.items.length;
+      const hasMore = historyOffsetRef.current < page.total;
+      historyHasMoreRef.current = hasMore;
+      setHistoryHasMore(hasMore);
+    } catch (err) {
+      if (requestId === historyRequestRef.current) setHistoryError(err.message);
+    } finally {
+      if (requestId === historyRequestRef.current) {
+        historyLoadingRef.current = false;
+        setHistoryLoading(false);
+      }
+    }
+  }, []);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (historyLoadingRef.current || !historyHasMoreRef.current) return;
+    const requestId = historyRequestRef.current;
+    const offset = historyOffsetRef.current;
+    historyLoadingRef.current = true;
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const page = await api.listImports(20, offset);
+      if (requestId !== historyRequestRef.current) return;
+      setHistory((current) => [...current, ...page.items]);
+      historyOffsetRef.current = offset + page.items.length;
+      const hasMore = historyOffsetRef.current < page.total;
+      historyHasMoreRef.current = hasMore;
+      setHistoryHasMore(hasMore);
+    } catch (err) {
+      if (requestId === historyRequestRef.current) setHistoryError(err.message);
+    } finally {
+      if (requestId === historyRequestRef.current) {
+        historyLoadingRef.current = false;
+        setHistoryLoading(false);
+      }
+    }
+  }, []);
+
   const loadProfiles = useCallback(() => api.listProfiles().then(setProfiles).catch(() => {}), []);
   useEffect(() => {
     loadHistory();
@@ -78,6 +135,16 @@ export default function ImportPage() {
       }
     }).catch(() => {});
   }, [loadHistory, loadProfiles]);
+
+  useEffect(() => {
+    const target = historySentinelRef.current;
+    if (!target || !historyHasMore || historyLoading || historyError) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadMoreHistory();
+    }, { rootMargin: '100px 0px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [historyHasMore, historyLoading, historyError, loadMoreHistory]);
 
   useEffect(() => {
     if (!dedupDropdownOpen) return;
@@ -579,23 +646,36 @@ export default function ImportPage() {
 
         <section className="card">
           <h2>Histórico de importações</h2>
-          {history.length === 0 ? <p className="muted">Nenhuma importação ainda.</p> : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Quando</th><th>Arquivo</th><th className="num">Adicionados</th><th className="num">Ignorados</th><th /></tr></thead>
-                <tbody>
-                  {history.map((h) => (
-                    <tr key={h.id}>
-                      <td>{new Date(h.created_at.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-                      <td>{h.filename}{h.sheet ? ` · ${h.sheet}` : ''}</td>
-                      <td className="num">{formatInt(h.rows_imported)}</td>
-                      <td className="num">{formatInt(h.rows_skipped)}</td>
-                      <td className="row-actions"><button className="btn" onClick={() => undo(h)}>Desfazer</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {history.length === 0 && !historyLoading && !historyError ? <p className="muted">Nenhuma importação ainda.</p> : (
+            <>
+              {history.length > 0 && (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead><tr><th>Quando</th><th>Arquivo</th><th className="num">Adicionados</th><th className="num">Ignorados</th><th /></tr></thead>
+                    <tbody>
+                      {history.map((h) => (
+                        <tr key={h.id}>
+                          <td>{new Date(h.created_at.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                          <td>{h.filename}{h.sheet ? ` · ${h.sheet}` : ''}</td>
+                          <td className="num">{formatInt(h.rows_imported)}</td>
+                          <td className="num">{formatInt(h.rows_skipped)}</td>
+                          <td className="row-actions"><button className="btn" onClick={() => undo(h)}>Desfazer</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {historyHasMore && <div ref={historySentinelRef} style={{ height: 1 }} aria-hidden="true" />}
+              {historyLoading && <p className="muted" role="status">Carregando importações…</p>}
+              {historyError && (
+                <p className="muted" role="alert">
+                  Não foi possível carregar o histórico: {historyError}{' '}
+                  <button className="btn" onClick={() => (history.length > 0 ? loadMoreHistory() : loadHistory())}>Tentar novamente</button>
+                </p>
+              )}
+              {!historyLoading && !historyError && history.length > 0 && !historyHasMore && <p className="muted">Fim do histórico.</p>}
+            </>
           )}
         </section>
       </div>
