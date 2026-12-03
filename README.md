@@ -1,163 +1,162 @@
-# Mapa da fábrica · LOTO
+# Factory Map · LOTO
 
-Mapa 2D interativo da planta da fábrica para **rastrear bloqueios LOTO** (quem bloqueou, quando, histórico, KPIs).
+Interactive 2D map of the factory floor to **track LOTO lockouts** (who locked, when, history, KPIs).
 **React + Node + SQLite, 100% offline.**
 
-## Novidades (LOTO)
+## What's new (LOTO)
 
-- **Registros de bloqueio com campos livres**: crie, renomeie e apague campos (Equipamento, Setor, Quem bloqueou, Data… ou quaisquer outros) em *Campos e KPIs*. Marque o *papel* dos campos que o sistema precisa entender (equipamento, setor, quem bloqueou, data de bloqueio, data de desbloqueio).
-- **Importação de Excel que acrescenta**: *Importar Excel* lê um `.xlsx`, você relaciona cada coluna a um campo existente, cria campos novos ou ignora. Nada é substituído; linhas idênticas a registros existentes são ignoradas (opcional) e cada importação pode ser **desfeita**.
-- **Cadeados no mapa**: em *Plantas e áreas*, selecione uma área, marque *Mostrar cadeado* e escreva o filtro dos registros dela:
-  - área **macro**: `[Setor] == "Produção"` → o cadeado aparece se houver qualquer bloqueio ativo no setor e, ao clicar, lista todos os equipamentos bloqueados;
-  - área de **detalhe**: `[Setor] == "Produção" and [Equipamento] == "Corte a laser"`.
-  Você escolhe quais colunas aparecem ao clicar. O mapa se atualiza sozinho a cada 30 s.
-- **Expressões estilo BI** (campos calculados, filtros, definição de "ativo", KPIs): `daysSince([Data de bloqueio]) > 7`, `oneOf([Setor], "A", "B")`, `if(cond, a, b)`… A ajuda fica no próprio campo, com teste ao vivo de quantos registros correspondem.
-- **Dashboard**: bloqueios ativos, equipamentos bloqueados, mais antigo, tempo médio, KPIs personalizados, gráficos por grupo (escolha o campo), por mês, duração média, quem mais bloqueou.
-- **Registros**: tabela com busca, filtro, ordenação, criar/editar/excluir e botão *Desbloquear*.
+- **Lockout records with free-form fields**: create, rename and delete fields (Equipment, Sector, Locked by, Date… or any others) under *Fields and KPIs*. Assign a *role* to the fields the system needs to understand (equipment, sector, locked by, lock date, unlock date).
+- **Excel import that appends**: *Import Excel* reads an `.xlsx` file, and you map each column to an existing field, create new fields or ignore it. Nothing is replaced; rows identical to existing records are skipped (optional), and every import can be **undone**.
+- **Padlocks on the map**: under *Plants and areas*, select an area, check *Show padlock* and write the filter for its records:
+  - **macro** area: `[Sector] == "Production"` → the padlock appears if there is any active lockout in the sector and, when clicked, lists all locked equipment;
+  - **detail** area: `[Sector] == "Production" and [Equipment] == "Laser cutter"`.
+  You choose which columns are shown on click. The map refreshes automatically every 30 s.
+- **BI-style expressions** (calculated fields, filters, "active" definition, KPIs): `daysSince([Lock date]) > 7`, `oneOf([Sector], "A", "B")`, `if(cond, a, b)`… Help is built into the field, with a live test showing how many records match.
+- **Dashboard**: active lockouts, locked equipment, oldest lockout, average time, custom KPIs, charts by group (choose the field), by month, average duration, and who locked the most.
+- **Records**: table with search, filter, sorting, create/edit/delete and an *Unlock* button.
 
-Um bloqueio é **ativo** enquanto o campo de papel "Data de desbloqueio" estiver vazio (ou conforme a expressão que você definir).
+A lockout is **active** while the "Unlock date" role field is empty (or according to the expression you define).
 
+- **Viewer** (`/`): pan/zoom with mouse and touch (pinch), clickable areas, animated zoom to the area and transition to the detail image, breadcrumb and a back button (which "zooms out" back to the originating area).
+- **Admin** (`/admin`): upload/replace images, draw areas (polygon or rectangle), adjust vertices, move areas, and set name, code, description, color, opacity, label and **which image to open on click**. Any image can have areas that lead to other images (unlimited levels).
 
-- **Visualização** (`/`): pan/zoom com mouse e toque (pinça), áreas clicáveis, animação de zoom até a área e transição para a imagem de detalhe, breadcrumb e botão de voltar (que "afasta" de volta para a área de origem).
-- **Admin** (`/admin`): enviar/trocar imagens, desenhar áreas (polígono ou retângulo), ajustar vértices, mover áreas, definir nome, código, descrição, cor, opacidade, rótulo e **qual imagem abrir ao clicar**. Qualquer imagem pode ter áreas que levam a outras imagens (níveis ilimitados).
+## Requirements
 
-## Requisitos
+Node.js 18 or higher. Installing dependencies (`npm install`) requires internet **once**; after that, the system runs with no network at all (no CDN, fonts or external APIs).
 
-Node.js 18 ou superior. A instalação das dependências (`npm install`) precisa de internet **uma vez**; depois disso o sistema roda sem rede nenhuma (sem CDN, fontes ou APIs externas).
+## Performance (100k+ records)
 
-## Desempenho (100 mil+ registros)
+Records are kept in an **in-memory cache** that is built once and updated incrementally on every edit. The map, dashboard, table and searches respond in a few milliseconds even with 100k records (measured: map ≈ 15 ms, dashboard ≈ 2 ms, 10 TVs refreshing together ≈ 0.3 s in total). The first query after the server starts builds the cache (≈ 1 s with 100k records). Memory usage: ≈ 400 MB with 100k records. Excel reading is **streamed** (100k-row files don't exhaust memory), and backup and Excel export don't block the system either.
 
-Os registros ficam num **cache em memória** que é montado uma vez e atualizado de forma incremental a cada edição. Mapa, dashboard, tabela e buscas respondem em poucos milissegundos mesmo com 100 mil registros (medido: mapa ≈ 15 ms, dashboard ≈ 2 ms, 10 TVs atualizando juntas ≈ 0,3 s no total). A primeira consulta depois de ligar o servidor monta o cache (≈ 1 s com 100 mil registros). Consumo de memória: ≈ 400 MB com 100 mil registros. A leitura de Excel é em *streaming* (arquivos de 100 mil linhas não estouram a memória), o backup e a exportação para Excel também não travam o sistema.
+## Settings (*Settings*, admin only)
 
-## Configurações (*Configurações*, só administrador)
+- **Padlock color by lockout age**: configurable ranges (e.g. blue < 24 h, yellow > 24 h, orange > 72 h, red > 7 days). The color follows the **oldest** active lockout in the area, and the map shows a legend. It also sets the **recurrence** window (default 7 days).
+- **Automatic backup**: on/off, daily at a set time or every N hours, data only or data + settings, how many to keep, **copy to another folder** (network/USB drive, with a *Test folder* button), status of the last and next backup, and *Back up now*.
+- **Automatic import**: the system watches a folder and imports each `.xlsx` using an import profile (chosen, or the best match). Imported files go to `importados/` (or are deleted), and problematic ones go to `erros/` with the reason logged. It rejects files whose columns match less than the configured minimum. Files still being copied (modified < 10 s ago) are waited for.
+- **Automatic task log** with the result of each run.
 
-- **Cor do cadeado pela idade do bloqueio**: faixas configuráveis (ex.: azul < 24 h, amarelo > 24 h, laranja > 72 h, vermelho > 7 dias). A cor segue o bloqueio ativo **mais antigo** da área; há legenda no mapa. Também define o prazo de **reincidência** (padrão 7 dias).
-- **Backup automático**: ligar/desligar, diário em um horário ou a cada N horas, só dados ou dados + configurações, quantos guardar, **cópia para outra pasta** (rede/pendrive, com botão *Testar pasta*), estado do último e do próximo backup e *Fazer backup agora*.
-- **Importação automática**: o sistema vigia uma pasta e importa cada `.xlsx` usando um perfil de importação (escolhido ou o que mais combina). Arquivos importados vão para `importados/` (ou são apagados), os problemáticos para `erros/` com o motivo no registro. Recusa arquivos cujas colunas combinem menos que o mínimo definido. Arquivos ainda sendo copiados (modificados há < 10 s) são aguardados.
-- **Registro das tarefas automáticas** com o resultado de cada execução.
+## History per equipment (padlock's *History* tab)
 
-## Histórico por equipamento (aba *Histórico* do cadeado)
+Clicking the padlock opens two tabs: **Lockouts** (active, with age and range color) and **History**: period KPIs, **most locked equipment**, **recurrence** (a new lockout within N days of the previous unlock, with the average time between lockouts) and a **timeline** per equipment. The dashboard also shows the most locked equipment and recurrence. There is a **PDF** button on the tab itself.
 
-Ao clicar no cadeado há duas abas: **Bloqueios** (ativos, com a idade e a cor da faixa) e **Histórico**: KPIs do período, **equipamentos mais bloqueados**, **reincidência** (novo bloqueio em até N dias do desbloqueio anterior, com o tempo médio entre bloqueios) e **linha do tempo** por equipamento. O dashboard também mostra os mais bloqueados e a reincidência. Botão **PDF** na própria aba.
+## Record change history
 
-## Histórico de alterações dos registros
+Every creation, edit, unlock and deletion stores who did it, when, and the **before and after value** of each field. In *Records*, the clock button shows a record's history; *Recent changes* shows the overall feed (including deletions). Imported records show which file they came from.
 
-Cada criação, edição, desbloqueio e exclusão guarda quem fez, quando e o **valor antes e depois** de cada campo. Em *Registros*, o botão do relógio mostra o histórico do registro; *Alterações recentes* mostra o feed geral (inclusive exclusões). Registros importados mostram de qual arquivo vieram.
+## PDF reports (*Reports*)
 
-## Relatórios em PDF (*Relatórios*)
+A4 landscape PDFs, ready to print: **Active lockouts** (shift handover, with color-coded age), **History by period** (KPIs, rankings, recurrence and details; filter by sector) and **Area/equipment sheet** (timeline included). You choose the table columns.
 
-PDF A4 paisagem, prontos para imprimir: **Bloqueios ativos** (passagem de turno, com a idade colorida), **Histórico por período** (KPIs, rankings, reincidência e detalhamento; filtro por setor) e **Ficha da área/equipamento** (linha do tempo incluída). Você escolhe as colunas das tabelas.
+## Login and access roles
 
-## Login e perfis de acesso
+On **first access** the system asks you to create the administrator. After that, under *Users*, the administrator registers people and chooses their role:
 
-No **primeiro acesso** o sistema pede para criar o administrador. Depois, em *Usuários*, o administrador cadastra as pessoas e escolhe o perfil:
-
-| Perfil | O que pode |
+| Role | What they can do |
 |---|---|
-| **Visualizador** | ver o mapa, os cadeados, o dashboard e os registros (somente leitura) |
-| **Operador** | tudo acima + criar/editar registros, registrar desbloqueio, importar Excel e gerenciar perfis de importação |
-| **Administrador** | tudo: plantas e áreas, campos, KPIs, usuários, backup e restauração |
+| **Viewer** | view the map, padlocks, dashboard and records (read-only) |
+| **Operator** | everything above + create/edit records, register unlocks, import Excel and manage import profiles |
+| **Administrator** | everything: plants and areas, fields, KPIs, users, backup and restore |
 
-- **Visão pública (opcional)**: para TVs/quiosques, *Usuários → Tela do mapa sem login* libera só o mapa, os cadeados e os bloqueios por área, em somente leitura. Todo o resto exige login.
-- **Registro de atividades**: cada ação de alteração (quem, o quê, quando) fica gravada e aparece em *Usuários*. Os registros também guardam quem os lançou.
-- **Esqueceu a senha do administrador?** No servidor: `npm run user -- admin NovaSenha123` (cria ou redefine, com perfil admin).
-- Segurança: senhas com scrypt, sessão por cookie httpOnly (14 dias), bloqueio temporário após tentativas erradas. Se o acesso for por HTTP puro na rede interna, o tráfego não é criptografado; para algo mais exposto, coloque o sistema atrás de um proxy com HTTPS.
+- **Public view (optional)**: for TVs/kiosks, *Users → Map screen without login* exposes only the map, padlocks and lockouts per area, read-only. Everything else requires login.
+- **Activity log**: every change action (who, what, when) is recorded and shown under *Users*. Records also store who created them.
+- **Forgot the administrator password?** On the server: `npm run user -- admin NewPassword123` (creates or resets, with the admin role).
+- Security: passwords hashed with scrypt, httpOnly cookie session (14 days), temporary lockout after failed attempts. If access is over plain HTTP on the internal network, traffic is not encrypted; for anything more exposed, put the system behind an HTTPS proxy.
 
-## Backup e restauração (*Backup*)
+## Backup and restore (*Backup*)
 
-- **Somente dados**: registros e histórico de importações.
-- **Dados + configurações**: tudo acima + plantas e imagens, áreas/cadeados, campos, KPIs, perfis de importação e ajustes. Opcionalmente inclui usuários (com senhas criptografadas).
-- **Backup automático diário** (completo) em `server/data/backups/`, mantendo os últimos 14 (`BACKUP_KEEP` altera).
-- **Restaurar**: de um arquivo `.zip` ou de um backup guardado no servidor. Backup de dados pode **substituir** ou **acrescentar** (sem duplicar). Antes de qualquer restauração o sistema cria sozinho um backup de segurança do estado atual.
-- **Exportar registros (Excel)**: planilha com todos os registros e o estado de cada um.
-- Para levar o sistema a outro computador: backup completo → instalar → restaurar.
+- **Data only**: records and import history.
+- **Data + settings**: everything above + plants and images, areas/padlocks, fields, KPIs, import profiles and settings. Optionally includes users (with encrypted passwords).
+- **Daily automatic backup** (full) in `server/data/backups/`, keeping the last 14 (`BACKUP_KEEP` changes this).
+- **Restore**: from a `.zip` file or from a backup stored on the server. A data backup can **replace** or **append** (without duplicating). Before any restore, the system automatically creates a safety backup of the current state.
+- **Export records (Excel)**: spreadsheet with all records and the state of each one.
+- To move the system to another computer: full backup → install → restore.
 
-## Importação diária: perfis de importação
+## Daily import: import profiles
 
-Na etapa *Relacione as colunas*, salve o relacionamento como **perfil** (ex.: "Bloqueios diários"). O perfil guarda o mapeamento pelo **nome da coluna** (não pela posição) e a opção de ignorar repetidos. Nos próximos arquivos:
+In the *Map the columns* step, save the mapping as a **profile** (e.g. "Daily lockouts"). The profile stores the mapping by **column name** (not position) and the option to ignore duplicates. For the next files:
 
-1. escolha o `.xlsx`; o sistema **aplica sozinho o perfil que mais combina** com as colunas;
-2. se tudo foi reconhecido, o relacionamento já vem recolhido: basta clicar em **Importar**;
-3. colunas novas no arquivo ou ausentes em relação ao perfil são avisadas.
+1. choose the `.xlsx`; the system **automatically applies the best-matching profile** for the columns;
+2. if everything was recognized, the mapping comes already collapsed: just click **Import**;
+3. new columns in the file, or columns missing compared to the profile, are flagged.
 
-Reimportar o mesmo arquivo não duplica nada, e campos criados por uma importação são reaproveitados nas seguintes.
+Re-importing the same file doesn't duplicate anything, and fields created by one import are reused in later ones.
 
-## Como rodar
+## How to run
 
 ```bash
 npm install
-npm run seed     # opcional: cria uma planta de exemplo com um nível de detalhe
-npm run dev      # desenvolvimento: web em http://localhost:5173, API em :3001
+npm run seed     # optional: creates a sample plant with one detail level
+npm run dev      # development: web at http://localhost:5173, API at :3001
 ```
 
-Produção (um único processo, serve a API e o site):
+Production (a single process serving both the API and the site):
 
 ```bash
 npm run build
-npm start        # http://localhost:3001  (PORT=8080 npm start para trocar a porta)
+npm start        # http://localhost:3001  (PORT=8080 npm start to change the port)
 ```
 
-O servidor escuta em `0.0.0.0`: tablets e celulares na mesma rede abrem `http://IP-DO-PC:3001`.
+The server listens on `0.0.0.0`: tablets and phones on the same network can open `http://PC-IP:3001`.
 
-## Como usar o admin
+## How to use the admin
 
-1. **Enviar imagem** → planta geral (a primeira vira a tela inicial). Envie também as imagens de detalhe.
-2. Escolha **Polígono** (toque para marcar cantos; toque no primeiro ponto ou em *Concluir* para fechar) ou **Retângulo** (dois toques nos cantos opostos).
-3. Com a área selecionada: arraste os pontos para ajustar, arraste os pontos claros nas arestas para criar novos cantos, duplo clique/toque num ponto para removê-lo, arraste o corpo da área para movê-la.
-4. No painel à direita, escolha **Ao clicar, abrir** a imagem de detalhe.
-5. **Salvar**. Atalhos: `Esc` cancela, `Enter` fecha o polígono, `Backspace` remove o último ponto, `Delete` apaga a área.
+1. **Upload image** → general plant (the first one becomes the home screen). Also upload the detail images.
+2. Choose **Polygon** (tap to place corners; tap the first point or *Finish* to close) or **Rectangle** (two taps on opposite corners).
+3. With the area selected: drag the points to adjust, drag the light points on the edges to create new corners, double-click/tap a point to remove it, and drag the area body to move it.
+4. In the right panel, choose **On click, open** to select the detail image.
+5. **Save**. Shortcuts: `Esc` cancels, `Enter` closes the polygon, `Backspace` removes the last point, `Delete` deletes the area.
 
-## Estrutura
+## Structure
 
 ```
-server/src/db.js      banco SQLite (better-sqlite3) + migrações por PRAGMA user_version
-server/src/index.js   API REST, upload de imagens, serve client/dist
-server/src/seed.js    dados de exemplo
-server/data/          factory.db + uploads/  (faça backup copiando esta pasta)
-client/src/hooks/usePanZoom.js   gestos de mouse/toque e animações
-client/src/components/MapStage   imagem + camada SVG de áreas
-client/src/components/Editor     editor de áreas do admin
-client/src/pages/Viewer          tela de visualização e transição entre imagens
+server/src/db.js      SQLite database (better-sqlite3) + migrations via PRAGMA user_version
+server/src/index.js   REST API, image upload, serves client/dist
+server/src/seed.js    sample data
+server/data/          factory.db + uploads/  (back up by copying this folder)
+client/src/hooks/usePanZoom.js   mouse/touch gestures and animations
+client/src/components/MapStage   image + SVG layer of areas
+client/src/components/Editor     admin area editor
+client/src/pages/Viewer          viewer screen and transitions between images
 ```
 
 ## API
 
-| Método | Rota | Descrição |
+| Method | Route | Description |
 |---|---|---|
-| POST | `/api/auth/login` · `/auth/logout` · `/auth/setup` | acesso |
-| GET/POST/PATCH/DELETE | `/api/users` | usuários (admin) |
-| GET/POST | `/api/backup/*`, `/api/export/records.xlsx` | backup, restauração, exportação |
-| GET/POST/DELETE | `/api/import-profiles` | perfis de importação |
-| GET/PUT | `/api/config` · POST `/api/jobs/backup/run`, `/api/jobs/import/run` | configurações e tarefas automáticas (admin) |
-| GET | `/api/areas/:id/history`, `/api/records/:id/history`, `/api/history/recent` | histórico por equipamento e de alterações |
-| GET | `/api/reports/active.pdf`, `/reports/period.pdf`, `/reports/area/:id.pdf` | relatórios em PDF |
-| GET | `/api/maps` | lista plantas (com contagem de áreas) |
-| GET | `/api/maps/root` | planta inicial + áreas |
-| GET | `/api/maps/:id` | planta + áreas |
-| POST | `/api/maps` | envia imagem (`multipart`: `image`, `name`) |
-| PATCH | `/api/maps/:id` | `{ name }` e/ou `{ is_root: true }` |
-| PUT | `/api/maps/:id/image` | troca a imagem (as áreas são mantidas) |
-| PUT | `/api/maps/:id/areas` | substitui todas as áreas da planta |
-| DELETE | `/api/maps/:id` | exclui planta e imagem |
-| GET | `/api/maps/:id/lock-status` | bloqueios ativos por área com cadeado |
-| GET | `/api/areas/:id/records` | registros da área (`?history=1` inclui encerrados) |
-| GET/POST/PUT/DELETE | `/api/records` | registros de bloqueio |
-| GET/POST/PATCH/DELETE | `/api/fields` | campos (livres, calculados, papéis) |
-| GET/POST/PATCH/DELETE | `/api/kpis` | KPIs personalizados |
-| POST | `/api/expr/test` | testa uma expressão |
-| GET | `/api/stats` | números do dashboard |
-| POST | `/api/import/preview`, `/api/import` | importação de Excel (acrescenta) |
-| GET/DELETE | `/api/imports` | histórico / desfazer importação |
+| POST | `/api/auth/login` · `/auth/logout` · `/auth/setup` | authentication |
+| GET/POST/PATCH/DELETE | `/api/users` | users (admin) |
+| GET/POST | `/api/backup/*`, `/api/export/records.xlsx` | backup, restore, export |
+| GET/POST/DELETE | `/api/import-profiles` | import profiles |
+| GET/PUT | `/api/config` · POST `/api/jobs/backup/run`, `/api/jobs/import/run` | settings and automatic tasks (admin) |
+| GET | `/api/areas/:id/history`, `/api/records/:id/history`, `/api/history/recent` | history per equipment and of changes |
+| GET | `/api/reports/active.pdf`, `/reports/period.pdf`, `/reports/area/:id.pdf` | PDF reports |
+| GET | `/api/maps` | list plants (with area count) |
+| GET | `/api/maps/root` | home plant + areas |
+| GET | `/api/maps/:id` | plant + areas |
+| POST | `/api/maps` | upload image (`multipart`: `image`, `name`) |
+| PATCH | `/api/maps/:id` | `{ name }` and/or `{ is_root: true }` |
+| PUT | `/api/maps/:id/image` | replace the image (areas are kept) |
+| PUT | `/api/maps/:id/areas` | replace all areas of the plant |
+| DELETE | `/api/maps/:id` | delete plant and image |
+| GET | `/api/maps/:id/lock-status` | active lockouts per area with a padlock |
+| GET | `/api/areas/:id/records` | area records (`?history=1` includes closed ones) |
+| GET/POST/PUT/DELETE | `/api/records` | lockout records |
+| GET/POST/PATCH/DELETE | `/api/fields` | fields (free-form, calculated, roles) |
+| GET/POST/PATCH/DELETE | `/api/kpis` | custom KPIs |
+| POST | `/api/expr/test` | test an expression |
+| GET | `/api/stats` | dashboard numbers |
+| POST | `/api/import/preview`, `/api/import` | Excel import (appends) |
+| GET/DELETE | `/api/imports` | import history / undo import |
 
-## Modelo de dados
+## Data model
 
 - `maps(id, name, image, width, height, is_root, ...)`
 - `areas(id, map_id, name, code, description, points, color, opacity, show_label, target_map_id, sort_order, lock_filter, show_lock, display_fields)`
 - `users` · `sessions` · `audit_log` · `import_profiles` · `record_history` · `job_log`
 - `fields(key, label, type, role, expr, visible, sort_order)` · `records(data JSON, hash, import_id)` · `imports` · `kpis` · `settings`
 
-Os pontos são guardados **normalizados (0 a 1)**, então continuam corretos se a imagem for trocada por outra com resolução diferente (mas mesma proporção).
+Points are stored **normalized (0 to 1)**, so they remain correct if the image is replaced by another with a different resolution (but the same aspect ratio).
 
-## Próximos passos
+## Next steps
 
-- Perfis de acesso personalizados (hoje são 3 fixos).
+- Custom access roles (currently there are 3 fixed ones).
