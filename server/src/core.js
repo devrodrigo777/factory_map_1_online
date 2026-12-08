@@ -85,13 +85,34 @@ export function buildCtx() {
   fields.forEach((f) => index.set(norm(f.label), f.key)); // o nome visível tem prioridade
 
   const base = fields.filter((f) => !f.expr);
-  const baseKeys = new Set(base.map((f) => f.key));
-  const role = {}; // papéis só valem para campos "de verdade" (não calculados)
-  fields.forEach((f) => { if (f.role && baseKeys.has(f.key)) role[f.role] = f.key; });
+  const role = {};
+  fields.forEach((f) => { if (f.role) role[f.role] = f.key; });
 
-  const computed = fields.filter((f) => f.expr).map((f) => {
+  let computed = fields.filter((f) => f.expr).map((f) => {
     try { return { f, fn: compile(f.expr, index) }; } catch (e) { return { f, fn: constFn(null), error: e.message }; }
   });
+  const computedByKey = new Map(computed.map((c) => [c.f.key, c]));
+  const ordered = [];
+  const visited = new Set();
+  const visiting = new Set();
+  const visitComputed = (c) => {
+    if (visited.has(c.f.key)) return;
+    if (visiting.has(c.f.key)) {
+      c.error = 'Expressão circular em campos calculados.';
+      c.fn = constFn(null);
+      return;
+    }
+    visiting.add(c.f.key);
+    for (const ref of c.fn.refs || []) {
+      const dependency = computedByKey.get(ref);
+      if (dependency) visitComputed(dependency);
+    }
+    visiting.delete(c.f.key);
+    visited.add(c.f.key);
+    ordered.push(c);
+  };
+  for (const c of computed) visitComputed(c);
+  computed = ordered;
   const computedKeys = new Set(computed.map((c) => c.f.key));
 
   // campos calculados que dependem da hora atual (direta ou indiretamente)

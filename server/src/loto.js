@@ -23,6 +23,13 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 export const ROLES = ['locked_by', 'locked_at', 'unlocked_at', 'sector', 'equipment'];
 const TYPES = ['text', 'number', 'date', 'photo'];
+const ROLE_TYPES = {
+  locked_at: 'date',
+  unlocked_at: 'date',
+  equipment: 'text',
+  sector: 'text',
+  locked_by: 'text',
+};
 
 // ---------- campos ----------
 const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'campo';
@@ -77,6 +84,49 @@ function cleanFieldInput(b, current = {}) {
   return { ...current, ...out };
 }
 
+function validateRoleType(field) {
+  if (!field.role) return;
+  const expected = ROLE_TYPES[field.role];
+  if (expected && field.type !== expected) {
+    throw httpError(400, `O papel exige um campo do tipo ${expected === 'date' ? 'Data' : 'Texto'}.`);
+  }
+}
+
+function validateComputedGraph(fields) {
+  const index = new Map();
+  for (const field of fields) {
+    index.set(norm(field.key), field.key);
+    index.set(norm(field.label), field.key);
+  }
+
+  const computed = fields.filter((field) => field.expr);
+  const byKey = new Map(computed.map((field) => [field.key, field]));
+  const state = new Map();
+
+  const visit = (field, stack) => {
+    if (state.get(field.key) === 2) return;
+    if (state.get(field.key) === 1) {
+      const cycleStart = stack.findIndex((item) => item === field.key);
+      const cycle = [...stack.slice(cycleStart), field.key].join(' -> ');
+      throw httpError(400, `Expressão circular em campos calculados: ${cycle}.`);
+    }
+
+    state.set(field.key, 1);
+    let fn;
+    try {
+      fn = compile(field.expr, index);
+    } catch (e) {
+      throw httpError(400, e.message);
+    }
+    for (const ref of fn.refs) {
+      if (byKey.has(ref)) visit(byKey.get(ref), [...stack, field.key]);
+    }
+    state.set(field.key, 2);
+  };
+
+  for (const field of computed) visit(field, []);
+}
+
 router.get('/fields', (_req, res) => {
   const ctx = buildCtx();
   res.json(ctx.fields.map((f) => fieldOut(f, ctx)));
@@ -85,8 +135,9 @@ router.get('/fields', (_req, res) => {
 router.post('/fields', (req, res) => {
   const f = cleanFieldInput({ type: 'text', visible: true, expr: '', ...req.body });
   if (f.expr) validateExpr(f.expr);
-  if (f.expr && f.role) throw httpError(400, 'Campos calculados não podem ter papel.');
+  validateRoleType(f);
   const key = uniqueKey(f.label);
+  validateComputedGraph([{ ...f, key }].concat(db.prepare('SELECT * FROM fields ORDER BY sort_order, id').all()));
   const order = (db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM fields').get().n);
   db.transaction(() => {
     if (f.role) db.prepare('UPDATE fields SET role = NULL WHERE role = ?').run(f.role);
@@ -110,7 +161,11 @@ router.patch('/fields/:id', (req, res) => {
   const f = cleanFieldInput(req.body, cur);
   if ('expr' in req.body && f.expr) validateExpr(f.expr);
   if (cur.expr && !f.expr) throw httpError(400, 'Um campo calculado precisa de uma expressão.');
-  if (f.expr && f.role) throw httpError(400, 'Campos calculados não podem ter papel.');
+  validateRoleType(f);
+  const candidateFields = db.prepare('SELECT * FROM fields ORDER BY sort_order, id').all().map((field) =>
+    field.id === cur.id ? { ...field, ...f } : field
+  );
+  validateComputedGraph(candidateFields);
   db.transaction(() => {
     if (f.role && f.role !== cur.role) db.prepare('UPDATE fields SET role = NULL WHERE role = ?').run(f.role);
     db.prepare('UPDATE fields SET label = ?, type = ?, role = ?, expr = ?, visible = ? WHERE id = ?')
