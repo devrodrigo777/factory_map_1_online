@@ -22,11 +22,13 @@ function buildRec(ctx, row) {
   const data = JSON.parse(row.data);
   const b = {};
   for (const f of ctx.base) b[f.key] = coerce(f.type, data[f.key]);
+  const values = { ...b };
+  for (const c of ctx.computed) values[c.f.key] = coerce(c.f.type, c.fn(values));
   return {
     id: row.id, created_at: row.created_at, created_by: row.created_by, updated_by: row.updated_by, import_id: row.import_id,
-    b, c: null, cAt: 0, a: undefined, aAt: 0,
-    t0: ctx.role.locked_at ? toTime(b[ctx.role.locked_at]) : null,     // bloqueio (ms)
-    t1: ctx.role.unlocked_at ? toTime(b[ctx.role.unlocked_at]) : null, // desbloqueio (ms)
+    b, c: ctx.computed.length ? values : null, cAt: ctx.computed.length ? Date.now() : 0, a: undefined, aAt: 0,
+    t0: ctx.role.locked_at ? toTime(values[ctx.role.locked_at]) : null,     // bloqueio (ms)
+    t1: ctx.role.unlocked_at ? toTime(values[ctx.role.unlocked_at]) : null, // desbloqueio (ms)
     s: ctx.base.map((f) => norm(b[f.key])).join('\u0001'),             // texto para busca
   };
 }

@@ -9,6 +9,13 @@ import { useTranslation } from '../i18n/I18nContext.jsx';
 import { ROLE_LABELS } from '../format.js';
 
 const TYPE_LABEL = { text: 'Texto', number: 'Número', date: 'Data/hora', photo: 'Foto URL' };
+const ROLE_TYPE = {
+  locked_at: 'date',
+  unlocked_at: 'date',
+  equipment: 'text',
+  sector: 'text',
+  locked_by: 'text',
+};
 
 export default function Fields() {
   const { t } = useTranslation();
@@ -155,11 +162,15 @@ export default function Fields() {
                         <input defaultValue={f.label} aria-label="Nome do campo"
                           onBlur={(e) => e.target.value.trim() && e.target.value !== f.label && patch(f, { label: e.target.value })} />
                         <select value={f.type} onChange={(e) => patch(f, { type: e.target.value })} aria-label="Tipo">
-                          {Object.entries(TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                          {Object.entries(TYPE_LABEL).map(([k, l]) => (
+                            <option key={k} value={k} disabled={!!f.role && ROLE_TYPE[f.role] !== k}>{l}</option>
+                          ))}
                         </select>
                         <select value={f.role || ''} onChange={(e) => patch(f, { role: e.target.value })} aria-label="Papel">
                           <option value="">Sem papel</option>
-                          {Object.entries(ROLE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                          {Object.entries(ROLE_LABELS).map(([k, l]) => (
+                            <option key={k} value={k} disabled={ROLE_TYPE[k] !== f.type}>{l}</option>
+                          ))}
                         </select>
                         <label className="check compact"><input type="checkbox" checked={f.visible} onChange={(e) => patch(f, { visible: e.target.checked })} /> Exibir</label>
                         <div className="row-actions">
@@ -218,7 +229,8 @@ export default function Fields() {
                 Para regras próprias, escreva uma expressão (ex.: <code>isEmpty([Data de desbloqueio]) and [Status] != "Cancelado"</code>).
               </p>
               {settings?.error && <p className="expr-test err">{settings.error}</p>}
-              <ExprInput value={activeExpr} onChange={setActiveExpr} fields={baseFields} placeholder="(padrão)" />
+              <ExprInput value={activeExpr} onChange={setActiveExpr}
+                fields={baseFields.concat((fields || []).filter((f) => f.computed))} placeholder="(padrão)" />
               <div className="row"><button className="btn primary" onClick={saveActive} disabled={activeExpr === settings?.active_expr}>Salvar definição</button></div>
             </section>
 
