@@ -8,6 +8,7 @@ import { useToast } from '../components/Toast.jsx';
 import { useAuth } from '../components/Auth.jsx';
 import UserMenu from '../components/UserMenu.jsx';
 import LanguageSelector from '../components/LanguageSelector.jsx';
+import WorldMapButton from '../components/WorldMapButton.jsx';
 import { useTranslation } from '../i18n/I18nContext.jsx';
 import { dynamicAreaKey, dynamicMapKey, dynamicRecordKey } from '../i18n/keys.js';
 import { bbox, centroid, pointsAttr } from '../geometry.js';
@@ -438,6 +439,7 @@ export default function Viewer() {
         )}
         {user && <Link className="btn icon" to="/dashboard" aria-label={t('nav.dashboard', 'Dashboard')}><Icon name="chart" /></Link>}
         {can('operator') && <Link className="btn icon" to={can('admin') ? '/admin' : '/records'} aria-label={t('viewer.management', 'Gestão')}><Icon name="gear" /></Link>}
+        <WorldMapButton />
         <LanguageSelector />
         <UserMenu />
       </header>

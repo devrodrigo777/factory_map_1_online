@@ -44,6 +44,22 @@ export function AuthProvider({ children }) {
       await api.logout().catch(() => {});
       setState((s) => ({ ...s, user: null }));
     },
+    selectCompany: async (companyId) => {
+      const res = await api.selectCompany(companyId);
+      const comp = res?.active_company;
+      setState((s) => ({
+        ...s,
+        user: s.user
+          ? {
+              ...s.user,
+              active_company_id: comp?.id ?? companyId,
+              active_company_name: comp?.name ?? s.user.active_company_name,
+              active_company_slug: comp?.slug ?? s.user.active_company_slug,
+            }
+          : s.user,
+      }));
+      return res;
+    },
     expire: () => setState((s) => ({ ...s, user: null })),
   }), [state, refresh]);
 

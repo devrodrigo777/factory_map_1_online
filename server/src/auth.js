@@ -135,6 +135,7 @@ function required(req) {
   const read = req.method === 'GET' || req.method === 'HEAD';
   if (p === '/health' || p.startsWith('/auth/')) return 'public';
   if (p === '/system/reset-all') return 'globaladmin';
+  if (p === '/companies/locations') return 'admin';
   if (p === '/companies' || p.startsWith('/companies/')) return 'globaladmin';
   if (/^\/(users|backup|account|expr|audit|config|jobs)(\/|$)/.test(p)) return 'admin';
   if (p.startsWith('/export')) return 'operator';
@@ -371,6 +372,17 @@ router.post('/auth/password', (req, res) => {
 });
 
 // ---------- Gestão de Empresas (globaladmin) ----------
+// Localizações das empresas no mapa mundi (visível para admin e globaladmin)
+router.get('/companies/locations', (_req, res) => {
+  const companies = masterDb.prepare(`
+    SELECT id, name, slug, active, map_x, map_y
+    FROM companies
+    WHERE active = 1
+    ORDER BY id ASC
+  `).all();
+  res.json(companies);
+});
+
 router.get('/companies', (_req, res) => {
   const companies = masterDb.prepare(`
     SELECT c.*,
@@ -381,6 +393,13 @@ router.get('/companies', (_req, res) => {
   res.json(companies);
 });
 
+const parseCoord = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(Math.max(n, 0), 1);
+};
+
 router.post('/companies', (req, res) => {
   const name = String(req.body.name ?? '').trim();
   const slug = String(req.body.slug ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
@@ -389,7 +408,9 @@ router.post('/companies', (req, res) => {
   if (masterDb.prepare('SELECT 1 FROM companies WHERE slug = ?').get(slug)) {
     throw httpError(409, 'Já existe uma empresa com esse identificador.');
   }
-  const company = createTenantCompany({ name, slug });
+  const map_x = parseCoord(req.body.map_x);
+  const map_y = parseCoord(req.body.map_y);
+  const company = createTenantCompany({ name, slug, map_x, map_y });
   globalAudit(req.user?.username, `Criou a empresa "${name}"`, `Slug: ${slug}, ID: ${company.id}`);
   res.status(201).json(company);
 });
@@ -400,10 +421,12 @@ router.patch('/companies/:id', (req, res) => {
   if (!cur) throw httpError(404, 'Empresa não encontrada.');
   const name = req.body.name !== undefined ? String(req.body.name).trim() : cur.name;
   const active = req.body.active !== undefined ? (req.body.active ? 1 : 0) : cur.active;
+  const map_x = req.body.map_x !== undefined ? parseCoord(req.body.map_x) : cur.map_x;
+  const map_y = req.body.map_y !== undefined ? parseCoord(req.body.map_y) : cur.map_y;
   if (!name) throw httpError(400, 'Nome da empresa não pode ficar vazio.');
-  masterDb.prepare("UPDATE companies SET name = ?, active = ?, updated_at = datetime('now') WHERE id = ?").run(name, active, id);
+  masterDb.prepare("UPDATE companies SET name = ?, active = ?, map_x = ?, map_y = ?, updated_at = datetime('now') WHERE id = ?").run(name, active, map_x, map_y, id);
   globalAudit(req.user?.username, `Alterou a empresa "${name}"`, `Status: ${active ? 'Ativa' : 'Desativada'}`);
-  res.json({ ...cur, name, active });
+  res.json({ ...cur, name, active, map_x, map_y });
 });
 
 router.post('/companies/:id/select', (req, res) => {

@@ -5,6 +5,7 @@ import { useAuth } from '../components/Auth.jsx';
 import Shell from '../components/Shell.jsx';
 import Modal from '../components/Modal.jsx';
 import Icon from '../components/Icons.jsx';
+import WorldMap from '../components/WorldMap.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useConfirm } from '../components/ConfirmModal.jsx';
 import { formatDateTime } from '../format.js';
@@ -31,10 +32,20 @@ export default function Companies() {
     setBusy(true);
     try {
       if (editing.id) {
-        await api.patchCompany(editing.id, { name: editing.name, active: editing.active });
+        await api.patchCompany(editing.id, {
+          name: editing.name,
+          active: editing.active,
+          map_x: editing.map_x ?? null,
+          map_y: editing.map_y ?? null,
+        });
         toast('Empresa atualizada com sucesso.');
       } else {
-        await api.createCompany({ name: editing.name, slug: editing.slug });
+        await api.createCompany({
+          name: editing.name,
+          slug: editing.slug,
+          map_x: editing.map_x ?? null,
+          map_y: editing.map_y ?? null,
+        });
         toast('Empresa cadastrada e ambiente isolado criado.');
       }
       setEditing(null);
@@ -88,7 +99,7 @@ export default function Companies() {
     <Shell
       title="Gestão de Empresas & Contas"
       actions={
-        <button className="btn primary" onClick={() => setEditing({ name: '', slug: '', active: true })}>
+        <button className="btn primary" onClick={() => setEditing({ name: '', slug: '', active: true, map_x: null, map_y: null })}>
           <Icon name="plus" /> Nova Empresa
         </button>
       }
@@ -226,6 +237,27 @@ export default function Companies() {
                   <span>Empresa ativa no sistema (quando desativada, os usuários da empresa não conseguem fazer login)</span>
                 </label>
               )}
+
+              <div className="field" style={{ marginTop: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <span>Localização no Mapa Mundi (clique no mapa para marcar)</span>
+                  {editing.map_x != null && editing.map_y != null && (
+                    <button
+                      type="button"
+                      className="btn small ghost"
+                      onClick={() => setEditing({ ...editing, map_x: null, map_y: null })}
+                    >
+                      Limpar marcação
+                    </button>
+                  )}
+                </div>
+                <WorldMap
+                  editable
+                  selectedPoint={{ map_x: editing.map_x, map_y: editing.map_y }}
+                  onPickPoint={({ map_x, map_y }) => setEditing({ ...editing, map_x, map_y })}
+                  height={240}
+                />
+              </div>
 
               <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
                 <button type="button" className="btn ghost" onClick={() => setEditing(null)}>

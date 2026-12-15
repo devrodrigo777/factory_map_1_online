@@ -5,6 +5,7 @@ import { useTranslation } from '../i18n/I18nContext.jsx';
 import Icon from './Icons.jsx';
 import UserMenu from './UserMenu.jsx';
 import LanguageSelector from './LanguageSelector.jsx';
+import WorldMapButton from './WorldMapButton.jsx';
 
 const tabs = [
   ['/dashboard', 'nav.dashboard', 'Dashboard', 'viewer'],
@@ -75,6 +76,7 @@ export default function Shell({ title, actions, children }) {
         ) : null}
         {actions && <div className="topbar-actions">{actions}</div>}
         <Link className="btn hide-sm" to="/">{t('nav.map', 'Ver mapa')}</Link>
+        <WorldMapButton />
         <LanguageSelector />
         <UserMenu />
       </header>

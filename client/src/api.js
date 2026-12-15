@@ -65,7 +65,8 @@ export const api = {
   deleteMap: (id) => request(`/api/maps/${id}`, { method: 'DELETE' }),
   saveAreas: (id, areas) => request(`/api/maps/${id}/areas`, json('PUT', { areas })),
 
-  // empresas (globaladmin)
+  // empresas (globaladmin / admin)
+  listCompanyLocations: () => request('/api/companies/locations'),
   listCompanies: () => request('/api/companies'),
   createCompany: (body) => request('/api/companies', json('POST', body)),
   patchCompany: (id, body) => request(`/api/companies/${id}`, json('PATCH', body)),

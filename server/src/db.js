@@ -23,6 +23,8 @@ masterDb.exec(`
     name       TEXT    NOT NULL,
     slug       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     active     INTEGER NOT NULL DEFAULT 1,
+    map_x      REAL,
+    map_y      REAL,
     created_at TEXT    NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
   );
@@ -258,12 +260,14 @@ export const setSetting = (k, v) =>
   getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 
 // Criação programática de empresa
-export function createTenantCompany({ name, slug }) {
+export function createTenantCompany({ name, slug, map_x = null, map_y = null }) {
   const s = String(slug || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
   const n = String(name || '').trim();
-  const id = masterDb.prepare('INSERT INTO companies (name, slug) VALUES (?, ?)').run(n, s).lastInsertRowid;
+  const mx = map_x != null && Number.isFinite(Number(map_x)) ? Math.min(Math.max(Number(map_x), 0), 1) : null;
+  const my = map_y != null && Number.isFinite(Number(map_y)) ? Math.min(Math.max(Number(map_y), 0), 1) : null;
+  const id = masterDb.prepare('INSERT INTO companies (name, slug, map_x, map_y) VALUES (?, ?, ?, ?)').run(n, s, mx, my).lastInsertRowid;
   getTenantDb(id); // inicializa e roda migrações do tenant
-  return { id, name: n, slug: s, active: 1 };
+  return { id, name: n, slug: s, active: 1, map_x: mx, map_y: my };
 }
 
 // Busca empresa ativa por identificador (slug) ou nome
@@ -310,7 +314,16 @@ function checkLegacyMigration() {
 }
 checkLegacyMigration();
 
-// Garante que a conta lopesr seja sempre Administrador Global
+// Garante que a conta lopesr seja sempre Administrador Global e colunas de localização existam
+try {
+  const compCols = masterDb.prepare('PRAGMA table_info(companies)').all();
+  if (!compCols.some((c) => c.name === 'map_x')) {
+    masterDb.exec('ALTER TABLE companies ADD COLUMN map_x REAL');
+  }
+  if (!compCols.some((c) => c.name === 'map_y')) {
+    masterDb.exec('ALTER TABLE companies ADD COLUMN map_y REAL');
+  }
+} catch {}
 try {
   masterDb.prepare("UPDATE users SET role = 'globaladmin', active = 1 WHERE username = 'lopesr' COLLATE NOCASE AND (role != 'globaladmin' OR active != 1)").run();
 } catch {}
