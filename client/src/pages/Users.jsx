@@ -111,15 +111,38 @@ export default function Users() {
 
 function UserForm({ initial, onClose, onSaved }) {
   const toast = useToast();
+  const { user, config } = useAuth();
   const isNew = !initial.id;
-  const [f, setF] = useState({ name: initial.name ?? '', username: initial.username ?? '', role: initial.role ?? 'viewer', password: '' });
+  const currentCompanyId = config.company?.id ?? user.active_company_id ?? user.company_id;
+  const currentCompanyName = config.company?.name ?? user.active_company_name ?? user.company_name;
+  const [companies, setCompanies] = useState([]);
+  const [f, setF] = useState({
+    name: initial.name ?? '',
+    username: initial.username ?? '',
+    role: initial.role ?? 'viewer',
+    password: '',
+    company_id: currentCompanyId ? String(currentCompanyId) : '',
+  });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
-  const save = async () => {
+  useEffect(() => {
+    if (!isNew || user.role !== 'globaladmin') return;
+    api.listCompanies().then(setCompanies).catch((e) => toast(e.message, 'error'));
+  }, [isNew, toast, user.role]);
+
+  const companyOptions = user.role === 'globaladmin'
+    ? companies.filter((company) => company.active)
+    : [{ id: currentCompanyId, name: currentCompanyName }].filter((company) => company.id);
+  if (currentCompanyId && !companyOptions.some((company) => String(company.id) === String(currentCompanyId))) {
+    companyOptions.unshift({ id: currentCompanyId, name: currentCompanyName || 'Empresa atual' });
+  }
+
+  const save = async (e) => {
+    e.preventDefault();
     setBusy(true);
     try {
-      if (isNew) await api.createUser(f);
+      if (isNew) await api.createUser({ ...f, company_id: Number(f.company_id) });
       else await api.patchUser(initial.id, { password: f.password });
       toast(isNew ? 'Usuário criado.' : 'Senha redefinida.');
       onSaved();
@@ -128,8 +151,8 @@ function UserForm({ initial, onClose, onSaved }) {
 
   return (
     <Modal title={isNew ? 'Novo usuário' : `Redefinir senha de ${initial.name}`} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={save} disabled={busy || f.password.length < 8 || (isNew && (!f.name || !f.username))}>Salvar</button></>}>
-      <div className="stack">
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="submit" form="user-form" className="btn primary" disabled={busy || f.password.length < 8 || (isNew && (!f.name || !f.username || !f.company_id))}>Salvar</button></>}>
+      <form id="user-form" className="stack" onSubmit={save}>
         {isNew && (
           <>
             <label className="field">Nome<input value={f.name} onChange={set('name')} autoFocus /></label>
@@ -139,12 +162,17 @@ function UserForm({ initial, onClose, onSaved }) {
               <select value={f.role} onChange={set('role')}>{Object.entries(ROLE_NAMES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               <small>{ROLE_HELP[f.role]}</small>
             </label>
+            <label className="field">Empresa
+              <select value={f.company_id} onChange={set('company_id')}>
+                {companyOptions.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+              </select>
+            </label>
           </>
         )}
         <label className="field">{isNew ? 'Senha inicial' : 'Nova senha'} (mín. 8 caracteres)
           <input type="password" value={f.password} onChange={set('password')} autoComplete="new-password" autoFocus={!isNew} /></label>
         {!isNew && <p className="muted">A pessoa será desconectada de todos os aparelhos.</p>}
-      </div>
+      </form>
     </Modal>
   );
 }
