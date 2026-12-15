@@ -36,18 +36,12 @@ export default function WorldMapButton() {
 
   const handleOpenCompanyMap = async (c) => {
     try {
+      const targetPath = c.slug ? `/${encodeURIComponent(c.slug)}` : '/';
       if (isGlobal) {
         await selectCompany(c.id);
-        setOpen(false);
-        nav('/');
-        window.location.href = '/';
-      } else if (c.id === user?.company_id) {
-        setOpen(false);
-        nav('/');
-      } else {
-        setOpen(false);
-        nav(`/${encodeURIComponent(c.slug)}`);
       }
+      setOpen(false);
+      window.location.href = targetPath;
     } catch (err) {
       toast(err.message, 'error');
     }

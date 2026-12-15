@@ -2874,6 +2874,14 @@ select { min-height: 40px; border: 1px solid var(--line); border-radius: 8px; ba
   height: 100%;
   user-select: none;
   touch-action: none;
+  outline: none;
+}
+.world-map-svg:focus,
+.world-map-svg:focus-visible,
+.world-pin,
+.world-pin:focus,
+.world-pin:focus-visible {
+  outline: none;
 }
 .world-map-svg.is-editable {
   cursor: crosshair;

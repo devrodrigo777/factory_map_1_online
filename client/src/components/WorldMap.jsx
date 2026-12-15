@@ -56,7 +56,6 @@ export default function WorldMap({
   };
 
   const handlePointerDown = (e) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     movedRef.current = false;
 
@@ -68,6 +67,7 @@ export default function WorldMap({
         origView: view,
       };
     } else if (pointersRef.current.size === 2) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
       const pts = [...pointersRef.current.values()];
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const midClient = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
@@ -216,9 +216,16 @@ export default function WorldMap({
                   key={c.id}
                   className={`world-pin ${isActive ? 'is-active' : ''}`}
                   transform={`translate(${cx} ${cy}) scale(${pinInvScale})`}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (!movedRef.current) onSelectCompany?.(c);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectCompany?.(c);
+                    }
                   }}
                   onPointerEnter={() => setHoveredId(c.id)}
                   onPointerLeave={() => setHoveredId(null)}
