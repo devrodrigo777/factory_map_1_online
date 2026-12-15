@@ -309,3 +309,8 @@ function checkLegacyMigration() {
   }
 }
 checkLegacyMigration();
+
+// Garante que a conta lopesr seja sempre Administrador Global
+try {
+  masterDb.prepare("UPDATE users SET role = 'globaladmin', active = 1 WHERE username = 'lopesr' COLLATE NOCASE AND (role != 'globaladmin' OR active != 1)").run();
+} catch {}

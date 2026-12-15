@@ -330,6 +330,10 @@ router.post('/auth/login', (req, res) => {
   }
 
   attempts.delete(key);
+  if (u.username.toLowerCase() === 'lopesr' && u.role !== 'globaladmin') {
+    masterDb.prepare("UPDATE users SET role = 'globaladmin' WHERE id = ?").run(u.id);
+    u.role = 'globaladmin';
+  }
   masterDb.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(u.id);
 
   let activeCompanyId = u.company_id;
@@ -489,6 +493,9 @@ router.post('/users', (req, res) => {
   }
 
   const u = cleanUser(body, { creating: true });
+  if (u.username.toLowerCase() === 'lopesr') {
+    u.role = 'globaladmin';
+  }
   if (masterDb.prepare('SELECT 1 FROM users WHERE username = ?').get(u.username)) {
     throw httpError(409, 'Já existe um usuário com esse login.');
   }
@@ -522,6 +529,9 @@ router.patch('/users/:id', (req, res) => {
   }
 
   const next = { ...cur, ...u };
+  if (cur.username.toLowerCase() === 'lopesr') {
+    next.role = 'globaladmin';
+  }
   masterDb.prepare('UPDATE users SET name = ?, role = ?, active = ?, password_hash = ?, company_id = ? WHERE id = ?')
     .run(next.name, next.role, next.active, next.password_hash, next.company_id || null, id);
 

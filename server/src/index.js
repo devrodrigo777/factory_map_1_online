@@ -30,7 +30,7 @@ app.use(express.json({ limit: '15mb' }));
 
 const RESERVED_ROUTES = new Set([
   'api', 'uploads', 'login', 'dashboard', 'records', 'import',
-  'fields', 'admin', 'reports', 'settings', 'users', 'companies', 'backup'
+  'fields', 'admin', 'reports', 'settings', 'users', 'companies', 'backup', 'translations'
 ]);
 
 // Middleware de isolamento multi-tenant: vincula a requisição à empresa correta

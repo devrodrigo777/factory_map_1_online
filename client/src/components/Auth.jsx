@@ -5,7 +5,7 @@ import { useTranslation } from '../i18n/I18nContext.jsx';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
-const LEVEL = { viewer: 1, operator: 2, admin: 3 };
+const LEVEL = { viewer: 1, operator: 2, admin: 3, globaladmin: 4 };
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, user: null, config: { setup_needed: false, public_view: false }, error: false });
