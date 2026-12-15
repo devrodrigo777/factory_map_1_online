@@ -225,6 +225,7 @@ function cleanUser(b, { creating }) {
   }
   if ('company_id' in b) {
     const cid = b.company_id ? Number(b.company_id) : null;
+    if (cid !== null && (!Number.isInteger(cid) || cid < 1)) throw httpError(400, 'Empresa inválida.');
     out.company_id = cid;
   }
   if ('active' in b) out.active = b.active ? 1 : 0;
@@ -420,13 +421,20 @@ router.patch('/companies/:id', (req, res) => {
   const cur = masterDb.prepare('SELECT * FROM companies WHERE id = ?').get(id);
   if (!cur) throw httpError(404, 'Empresa não encontrada.');
   const name = req.body.name !== undefined ? String(req.body.name).trim() : cur.name;
+  const slug = req.body.slug !== undefined
+    ? String(req.body.slug ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-')
+    : cur.slug;
   const active = req.body.active !== undefined ? (req.body.active ? 1 : 0) : cur.active;
   const map_x = req.body.map_x !== undefined ? parseCoord(req.body.map_x) : cur.map_x;
   const map_y = req.body.map_y !== undefined ? parseCoord(req.body.map_y) : cur.map_y;
   if (!name) throw httpError(400, 'Nome da empresa não pode ficar vazio.');
-  masterDb.prepare("UPDATE companies SET name = ?, active = ?, map_x = ?, map_y = ?, updated_at = datetime('now') WHERE id = ?").run(name, active, map_x, map_y, id);
+  if (slug.length < 2) throw httpError(400, 'Informe um identificador (slug) válido.');
+  if (masterDb.prepare('SELECT 1 FROM companies WHERE slug = ? AND id != ?').get(slug, id)) {
+    throw httpError(409, 'Já existe uma empresa com esse identificador.');
+  }
+  masterDb.prepare("UPDATE companies SET name = ?, slug = ?, active = ?, map_x = ?, map_y = ?, updated_at = datetime('now') WHERE id = ?").run(name, slug, active, map_x, map_y, id);
   globalAudit(req.user?.username, `Alterou a empresa "${name}"`, `Status: ${active ? 'Ativa' : 'Desativada'}`);
-  res.json({ ...cur, name, active, map_x, map_y });
+  res.json({ ...cur, name, slug, active, map_x, map_y });
 });
 
 router.post('/companies/:id/select', (req, res) => {
@@ -543,22 +551,37 @@ router.patch('/users/:id', (req, res) => {
   }
 
   const body = { ...req.body };
-  delete body.username;
   if (!isGlobal) delete body.company_id; // admin local não altera empresa
 
   const u = cleanUser(body, { creating: false });
+  if (u.username && masterDb.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id != ?').get(u.username, id)) {
+    throw httpError(409, 'Já existe um usuário com esse login.');
+  }
+  if (u.company_id != null) {
+    const company = masterDb.prepare('SELECT id, active FROM companies WHERE id = ?').get(u.company_id);
+    if (!company) throw httpError(404, 'Empresa não encontrada.');
+    if (!company.active && company.id !== cur.company_id) throw httpError(400, 'Não é possível vincular o usuário a uma empresa desativada.');
+  }
   if (('role' in u || 'active' in u) && adminsAfter(id, { role: u.role ?? cur.role, active: u.active ?? cur.active }, cur.company_id) < 1) {
     throw httpError(400, 'É preciso manter pelo menos um administrador ativo.');
   }
 
   const next = { ...cur, ...u };
+  if (next.role !== 'globaladmin' && !next.company_id) {
+    throw httpError(400, 'Selecione a empresa à qual este usuário pertencerá.');
+  }
+  if (cur.company_id && cur.company_id !== next.company_id && (cur.role === 'admin' || cur.role === 'globaladmin') && cur.active) {
+    if (adminsAfter(id, { role: 'deleted', active: 0 }, cur.company_id) < 1) {
+      throw httpError(400, 'É preciso manter pelo menos um administrador ativo.');
+    }
+  }
   if (cur.username.toLowerCase() === 'lopesr') {
     next.role = 'globaladmin';
   }
   masterDb.prepare('UPDATE users SET name = ?, role = ?, active = ?, password_hash = ?, company_id = ? WHERE id = ?')
     .run(next.name, next.role, next.active, next.password_hash, next.company_id || null, id);
 
-  if (u.password_hash || u.active === 0) masterDb.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+  if (u.password_hash || u.active === 0 || cur.company_id !== next.company_id) masterDb.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   res.json({ ok: true });
 });
 

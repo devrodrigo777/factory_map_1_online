@@ -34,6 +34,7 @@ export default function Companies() {
       if (editing.id) {
         await api.patchCompany(editing.id, {
           name: editing.name,
+          slug: editing.slug,
           active: editing.active,
           map_x: editing.map_x ?? null,
           map_y: editing.map_y ?? null,
@@ -207,25 +208,24 @@ export default function Companies() {
                 />
               </label>
 
-              {!editing.id && (
-                <label className="field">
-                  Identificador / Slug (único)
-                  <input
-                    value={editing.slug ?? ''}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-'),
-                      })
-                    }
-                    placeholder="Ex.: industria-abc"
-                    required
-                  />
-                  <span className="field-hint" style={{ fontSize: 12, color: 'var(--muted, #94a3b8)' }}>
-                    Utilizado internamente para pastas e referências seguras. Apenas letras minúsculas, números e traço.
-                  </span>
-                </label>
-              )}
+              <label className="field">
+                Identificador / Slug (único)
+                <input
+                  value={editing.slug ?? ''}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-'),
+                    })
+                  }
+                  placeholder="Ex.: industria-abc"
+                  minLength={2}
+                  required
+                />
+                <span className="field-hint" style={{ fontSize: 12, color: 'var(--muted, #94a3b8)' }}>
+                  Identificador usado nos endereços da empresa. Apenas letras minúsculas, números, hífen e sublinhado.
+                </span>
+              </label>
 
               {editing.id && (
                 <label className="field-check" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 0' }}>
