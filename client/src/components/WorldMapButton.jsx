@@ -66,7 +66,7 @@ export default function WorldMapButton() {
       </button>
 
       {open && (
-        <Modal title="Mapa Mundi das Unidades" onClose={() => setOpen(false)}>
+        <Modal title="Mapa Mundi das Unidades" onClose={() => setOpen(false)} className="world-map-modal">
           <div className="world-modal-body">
             <div className="world-modal-bar">
               <p className="muted" style={{ margin: 0 }}>
@@ -97,7 +97,6 @@ export default function WorldMapButton() {
                 companies={companies}
                 activeCompanyId={user?.active_company_id || user?.company_id}
                 onSelectCompany={handleOpenCompanyMap}
-                height={400}
               />
             )}
 
