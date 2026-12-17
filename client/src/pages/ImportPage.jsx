@@ -56,6 +56,11 @@ export default function ImportPage() {
   const [filterExpr, setFilterExpr] = useState('');
   const [conflictModal, setConflictModal] = useState(null); // { conflicts, summary }
   const [resolutions, setResolutions] = useState({});
+  const [rememberConflictResolution, setRememberConflictResolution] = useState(false);
+  const [autoConflictResolution, setAutoConflictResolution] = useState(() => {
+    const saved = localStorage.getItem('import_conflict_resolution');
+    return saved === 'keep_existing' || saved === 'use_new' ? saved : null;
+  });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
@@ -364,12 +369,31 @@ export default function ImportPage() {
   };
 
   const importable = preview ? Object.values(map).filter((m) => m.action !== 'ignore').length : 0;
+  const conflictChoices = conflictModal?.conflicts.map((cf) => resolutions[String(cf.rowNumber)] || 'keep_existing') || [];
+  const rememberableConflictChoice = conflictChoices.length > 0 && conflictChoices.every((choice) => choice === conflictChoices[0])
+    ? conflictChoices[0]
+    : null;
+
+  const setConflictResolution = (rowNumber, choice) => {
+    setRememberConflictResolution(false);
+    setResolutions((current) => ({ ...current, [String(rowNumber)]: choice }));
+  };
+
+  const rememberResolutionChoice = (choice) => {
+    setAutoConflictResolution(choice);
+    localStorage.setItem('import_conflict_resolution', choice);
+  };
+
+  const forgetResolutionChoice = () => {
+    setAutoConflictResolution(null);
+    localStorage.removeItem('import_conflict_resolution');
+  };
 
   const run = async (resolutionsOverride = null) => {
     setBusy(true);
     try {
       const mapping = preview.columns.map((c) => ({ index: c.index, ...map[c.index] }));
-      const r = await api.importConfirm(
+      const requestImport = (resolutionsToApply) => api.importConfirm(
         file,
         preview.sheet,
         mapping,
@@ -377,12 +401,23 @@ export default function ImportPage() {
         dedupMode,
         selectedActiveDedup,
         filterEnabled ? filterExpr : '',
-        resolutionsOverride
+        resolutionsToApply
       );
+      let effectiveResolutions = resolutionsOverride;
+      let r = await requestImport(effectiveResolutions);
+      if (r.needs_resolution && effectiveResolutions == null && autoConflictResolution) {
+        effectiveResolutions = Object.fromEntries(
+          r.conflicts.map((cf) => [String(cf.rowNumber), autoConflictResolution])
+        );
+        r = await requestImport(effectiveResolutions);
+      }
       if (r.needs_resolution) {
         const initRes = {};
-        for (const cf of r.conflicts) initRes[String(cf.rowNumber)] = 'keep_existing';
+        for (const cf of r.conflicts) {
+          initRes[String(cf.rowNumber)] = effectiveResolutions?.[String(cf.rowNumber)] || 'keep_existing';
+        }
         setResolutions(initRes);
+        setRememberConflictResolution(false);
         setConflictModal({ conflicts: r.conflicts, summary: r.summary });
         return;
       }
@@ -632,6 +667,44 @@ export default function ImportPage() {
                       )}
                     </div>
                   )}
+                  <div className="conflict-auto-resolution">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={autoConflictResolution !== null}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            rememberResolutionChoice(autoConflictResolution || 'keep_existing');
+                          } else {
+                            forgetResolutionChoice();
+                          }
+                        }}
+                      />
+                      Resolver duplicações automaticamente com:
+                    </label>
+                    {autoConflictResolution !== null && (
+                      <div className="conflict-auto-options" role="group" aria-label="Versão a manter nas duplicações">
+                        <label className="check">
+                          <input
+                            type="radio"
+                            name="auto-conflict-resolution"
+                            checked={autoConflictResolution === 'keep_existing'}
+                            onChange={() => rememberResolutionChoice('keep_existing')}
+                          />
+                          Usar versão existente
+                        </label>
+                        <label className="check">
+                          <input
+                            type="radio"
+                            name="auto-conflict-resolution"
+                            checked={autoConflictResolution === 'use_new'}
+                            onChange={() => rememberResolutionChoice('use_new')}
+                          />
+                          Usar nova versão do arquivo
+                        </label>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -703,6 +776,7 @@ export default function ImportPage() {
                 onClick={() => {
                   const next = {};
                   conflictModal.conflicts.forEach((c) => { next[String(c.rowNumber)] = 'keep_existing'; });
+                  setRememberConflictResolution(false);
                   setResolutions(next);
                 }}
               >
@@ -714,6 +788,7 @@ export default function ImportPage() {
                 onClick={() => {
                   const next = {};
                   conflictModal.conflicts.forEach((c) => { next[String(c.rowNumber)] = 'use_new'; });
+                  setRememberConflictResolution(false);
                   setResolutions(next);
                 }}
               >
@@ -735,14 +810,14 @@ export default function ImportPage() {
                         <button
                           type="button"
                           className={`btn small-btn ${choice === 'keep_existing' ? 'active' : ''}`}
-                          onClick={() => setResolutions((r) => ({ ...r, [String(cf.rowNumber)]: 'keep_existing' }))}
+                          onClick={() => setConflictResolution(cf.rowNumber, 'keep_existing')}
                         >
                           Manter existente
                         </button>
                         <button
                           type="button"
                           className={`btn small-btn ${choice === 'use_new' ? 'active' : ''}`}
-                          onClick={() => setResolutions((r) => ({ ...r, [String(cf.rowNumber)]: 'use_new' }))}
+                          onClick={() => setConflictResolution(cf.rowNumber, 'use_new')}
                         >
                           Usar nova versão
                         </button>
@@ -761,10 +836,10 @@ export default function ImportPage() {
                           <tr key={d.key}>
                             <td><strong>{d.label}</strong></td>
                             <td className={choice === 'keep_existing' ? 'diff-chosen' : 'diff-old'}>
-                              {formatValue(d.type, d.existing, d.key)}
+                              <div className="conflict-diff-value">{formatValue(d.type, d.existing, d.key)}</div>
                             </td>
                             <td className={choice === 'use_new' ? 'diff-chosen' : 'diff-new'}>
-                              {formatValue(d.type, d.incoming, d.key)}
+                              <div className="conflict-diff-value">{formatValue(d.type, d.incoming, d.key)}</div>
                             </td>
                           </tr>
                         ))}
@@ -775,11 +850,35 @@ export default function ImportPage() {
               })}
             </div>
 
+            <div className="conflict-remember-option">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={rememberConflictResolution}
+                  disabled={rememberableConflictChoice === null}
+                  onChange={(e) => setRememberConflictResolution(e.target.checked)}
+                />
+                Lembrar opção selecionada para próximas importações
+              </label>
+              {rememberableConflictChoice === null && (
+                <small className="muted">Para lembrar uma opção, selecione a mesma versão para todas as duplicações.</small>
+              )}
+            </div>
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="btn" onClick={() => setConflictModal(null)} disabled={busy}>
                 Cancelar
               </button>
-              <button type="button" className="btn primary" onClick={() => run(resolutions)} disabled={busy}>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  if (rememberConflictResolution && rememberableConflictChoice) {
+                    rememberResolutionChoice(rememberableConflictChoice);
+                  }
+                  run(resolutions);
+                }}
+                disabled={busy}
+              >
                 {busy ? 'Aplicando…' : 'Confirmar e concluir importação'}
               </button>
             </div>
